@@ -1,4 +1,5 @@
 import pathlib
+import re
 from collections import Counter
 
 from fastapi import FastAPI, HTTPException
@@ -14,6 +15,17 @@ FRONTEND_DIR = pathlib.Path(__file__).parent.parent.parent / "frontend"
 
 MAX_BATCH_SIZE = 15
 SUPPORTED_CHAINS = {"btc", "eth"}
+
+# The address becomes part of an explorer URL and a fixture file name, so only
+# characters that real addresses use are allowed (base58 or bech32, and 0x hex).
+ADDRESS_FORMAT = {
+    "btc": re.compile(r"(?:[13][1-9A-HJ-NP-Za-km-z]{24,34}|(?:bc1|BC1)[0-9A-Za-z]{8,87})"),
+    "eth": re.compile(r"0[xX][0-9a-fA-F]{40}"),
+}
+
+
+def is_address(address: str, chain: str) -> bool:
+    return ADDRESS_FORMAT[chain].fullmatch(address) is not None
 
 SAMPLE_ADDRESSES = {
     "btc": {
@@ -93,6 +105,8 @@ def post_attribute(req: AttributeRequest):
         raise HTTPException(status_code=400, detail="address is required")
     if req.chain not in SUPPORTED_CHAINS:
         raise HTTPException(status_code=400, detail=f"unsupported chain: {req.chain}")
+    if not is_address(address, req.chain):
+        raise HTTPException(status_code=400, detail=f"not a valid {req.chain.upper()} address")
 
     try:
         return run_attribution(address, req.force_sample, chain=req.chain)
@@ -116,6 +130,8 @@ def post_attribute_batch(req: BatchAttributeRequest):
     results = []
     for address in addresses:
         try:
+            if not is_address(address, req.chain):
+                raise ValueError(f"not a valid {req.chain.upper()} address")
             result = run_attribution(address, req.force_sample, max_hops=1, chain=req.chain)
             top = result["candidates"][0] if result["candidates"] else None
             results.append(
