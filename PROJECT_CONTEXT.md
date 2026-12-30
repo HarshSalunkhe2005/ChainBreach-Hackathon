@@ -29,7 +29,7 @@ Pipeline: fetch (explorer API, fixture fallback) -> trace (BFS, up to 2 hops) ->
 - **Heuristics:** common-input-ownership and direct counterparty. Transactions with more than 25 inputs or outputs are skipped (`MAX_FANOUT`) to avoid the super-cluster failure mode. Weights: co-spend 3, sent-to 2, received-from 1, divided by hop. Bands: high >= 5, medium >= 2, else low.
 - **Multi-hop:** `trace.py` expands outward up to 2 hops, stops at a known VASP, caps extra expansions at 4 (`MAX_EXPANSIONS`) and fetches each hop in parallel. Request timeout is 4 s. These numbers were tuned against Vercel's serverless time limit (worst case measured 11.6 s before tuning, typically 2-5 s after). Batch mode traces 1 hop only and is capped at 15 addresses.
 - **Risk flag:** tag categories `ransomware, market, mixing_service, extremism, service_hack, coinjoin` show a red "flagged" badge, separate from confidence.
-- **API:** `GET /api/stats`, `GET /api/samples?chain=`, `POST /api/attribute`, `POST /api/attribute/batch`. Unknown chain or a badly formed address gives 400 (`ADDRESS_FORMAT` in `main.py`: base58, bech32 or 0x hex), an address with no data gives 404.
+- **API:** `GET /api/stats`, `GET /api/samples?chain=`, `POST /api/attribute`, `POST /api/attribute/batch`. No data for an address gives 404 (fixed message from `NoDataError`, never raw exception text). Unknown chain or a badly formed address gives 400 (`ADDRESS_FORMAT` in `main.py`: base58, bech32 or 0x hex), an address with no data gives 404.
 
 ## Frontend design ("forge")
 

@@ -57,6 +57,13 @@ class BatchAttributeRequest(BaseModel):
     chain: str = "btc"
 
 
+NO_DATA = "no transaction data available (live lookup failed and no sample exists)"
+
+
+class NoDataError(Exception):
+    """There is nothing to analyse for this address."""
+
+
 def run_attribution(
     address: str, force_sample: bool, max_hops: int = trace_mod.MAX_HOPS, chain: str = "btc"
 ) -> dict:
@@ -64,7 +71,7 @@ def run_attribution(
         address = address.lower()
     trace_result = trace_mod.trace(address, force_sample, _TAGS, max_hops=max_hops, chain=chain)
     if trace_result.target_source is None:
-        raise ValueError("no transaction data available (live lookup failed and no sample exists)")
+        raise NoDataError(NO_DATA)
 
     result = attribute(address, trace_result.relations)
     result["data_source"] = trace_result.target_source
@@ -110,8 +117,8 @@ def post_attribute(req: AttributeRequest):
 
     try:
         return run_attribution(address, req.force_sample, chain=req.chain)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    except NoDataError:
+        raise HTTPException(status_code=404, detail=NO_DATA)
 
 
 @app.post("/api/attribute/batch")
@@ -129,9 +136,10 @@ def post_attribute_batch(req: BatchAttributeRequest):
 
     results = []
     for address in addresses:
+        if not is_address(address, req.chain):
+            results.append({"address": address, "ok": False, "error": f"not a valid {req.chain.upper()} address"})
+            continue
         try:
-            if not is_address(address, req.chain):
-                raise ValueError(f"not a valid {req.chain.upper()} address")
             result = run_attribution(address, req.force_sample, max_hops=1, chain=req.chain)
             top = result["candidates"][0] if result["candidates"] else None
             results.append(
@@ -144,8 +152,8 @@ def post_attribute_batch(req: BatchAttributeRequest):
                     "candidate_count": len(result["candidates"]),
                 }
             )
-        except ValueError as e:
-            results.append({"address": address, "ok": False, "error": str(e)})
+        except NoDataError:
+            results.append({"address": address, "ok": False, "error": NO_DATA})
 
     return {"results": results}
 
